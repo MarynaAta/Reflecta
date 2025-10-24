@@ -1,0 +1,188 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Core entities for MVP
+model User {
+  id                String   @id @default(cuid())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  email             String   @unique
+  emailVerified     DateTime?
+  name              String?
+  image             String?
+  // Privacy & consent
+  consentAssessment Boolean   @default(false)
+  consentShareWithProvider Boolean @default(false)
+  timezone          String    @default("UTC")
+  // Auth relations
+  accounts          Account[]
+  sessions          Session[]
+  // App relations
+  profile           Profile?
+  avatars           Avatar[]
+  assessments       Assessment[]
+  moods             MoodEntry[]
+  bookings          Booking[]
+  journalEntries    JournalEntry[]
+  reviews           Review[]
+  providerProfile   Provider?
+}
+
+model Profile {
+  id            String  @id @default(cuid())
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String  @unique
+  ageRange      String?
+  notificationEmail Boolean @default(true)
+  notificationPush  Boolean @default(false)
+  emergencyContact  String? // encrypted at app layer
+}
+
+model Avatar {
+  id         String   @id @default(cuid())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  name       String
+  kind       String   // prebuilt | custom
+  tone       String   // coach | friend | mirror
+  voice      String?  // TTS voice id
+  appearance Json?    // structured appearance config
+  isDefault  Boolean  @default(false)
+}
+
+model Assessment {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  input        Json     // transcript & scores
+  result       Json     // assumption report & confidence
+  triagedLevel String   @default("none") // none | caution | crisis
+}
+
+model MoodEntry {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  mood      Int      // -5..+5
+  note      String?
+}
+
+model ContentItem {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  title       String
+  kind        String   // meditation | breathing | yoga | exercise | lesson
+  durationSec Int
+  language    String   @default("en")
+  tags        String[]
+  metadata    Json?
+  mediaUrl    String   // signed URL or path
+}
+
+model Provider {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  type         String   // therapist | coach | instructor
+  name         String
+  credentials  String
+  modalities   String[]
+  languages    String[]
+  rateCents    Int
+  currency     String   @default("USD")
+  timezone     String   @default("UTC")
+  verified     Boolean  @default(false)
+  profileImage String?
+  bio          String?
+  availability Json?    // blocks
+  userId       String?  @unique // optional if providers can login
+  user         User?    @relation(fields: [userId], references: [id])
+  bookings     Booking[]
+  reviews      Review[]
+}
+
+model Booking {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  provider     Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  providerId   String
+  start        DateTime
+  end          DateTime
+  status       String   @default("pending") // pending | confirmed | canceled | completed
+  stripePiId   String?
+  stripePsId   String?
+  notes        String?
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  providerId String
+  rating     Int
+  comment    String?
+}
+
+model JournalEntry {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  content   String
+}
+
+// NextAuth models (v4)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? // encrypted at app layer
+  access_token      String? // encrypted at app layer
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
